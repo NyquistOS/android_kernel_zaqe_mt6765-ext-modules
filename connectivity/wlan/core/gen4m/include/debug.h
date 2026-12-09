@@ -62,12 +62,15 @@ extern uint32_t get_wifi_standalone_log_mode(void);
 #define DBG_CLASS_TEMP          BIT(7)
 #define DBG_CLASS_MASK          BITS(0, 7)
 
+/* DBG_CLASS_INFO dropped from the default: it makes the gen4m wlan driver log
+ * per-packet TX/RX/link-quality INFO lines (heavy dmesg spam during wifi use).
+ * Still runtime-tunable via /proc/net/wlan/dbgLevel if needed for debugging.
+ */
 #define DBG_LOG_LEVEL_DEFAULT \
 	(DBG_CLASS_ERROR | \
 	DBG_CLASS_WARN | \
 	DBG_CLASS_STATE | \
-	DBG_CLASS_EVENT | \
-	DBG_CLASS_INFO)
+	DBG_CLASS_EVENT)
 #define DBG_LOG_LEVEL_MORE \
 	(DBG_LOG_LEVEL_DEFAULT | \
 	DBG_CLASS_TRACE)
