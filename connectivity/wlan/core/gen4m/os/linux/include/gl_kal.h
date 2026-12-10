@@ -1813,6 +1813,20 @@ void kalUpdateRxCSUMOffloadParam(void *pvPacket,
 u_int8_t kalRetrieveNetworkAddress(struct GLUE_INFO *prGlueInfo,
 				uint8_t *prMacAddr);
 
+/* Where the station MAC address in use came from (mac_origin parameter). */
+enum ENUM_MAC_ADDR_ORIGIN {
+	MAC_ADDR_ORIGIN_NONE = 0,	/* not chosen yet */
+	MAC_ADDR_ORIGIN_NVRAM,		/* host NVRAM record */
+	MAC_ADDR_ORIGIN_OVERRIDE,	/* MacOverride/MacAddr configuration */
+	MAC_ADDR_ORIGIN_EFUSE,		/* chip eFuse */
+	MAC_ADDR_ORIGIN_FALLBACK,	/* mac_fallback parameter */
+	MAC_ADDR_ORIGIN_GENERATED,	/* generated at power-on */
+};
+
+u_int8_t kalGetFallbackNetworkAddress(uint8_t *prMacAddr);
+
+void kalSetNetworkAddressOrigin(enum ENUM_MAC_ADDR_ORIGIN eOrigin);
+
 void
 kalReadyOnChannel(struct GLUE_INFO *prGlueInfo,
 		  uint64_t u8Cookie,

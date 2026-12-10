@@ -3891,6 +3891,12 @@ uint32_t wlanUpdateNetworkAddress(struct ADAPTER
 
 	ASSERT(prAdapter);
 
+	/*
+	 * Precedence: host NVRAM record (or MacOverride configuration), then
+	 * the eFuse address, then the address userspace supplied through the
+	 * mac_fallback parameter, and only without any of these an address
+	 * generated at power-on.
+	 */
 	if (kalRetrieveNetworkAddress(prAdapter->prGlueInfo, rMacAddr) == FALSE
 	    || IS_BMCAST_MAC_ADDR(rMacAddr)
 	    || EQUAL_MAC_ADDR(aucZeroMacAddr, rMacAddr)) {
@@ -3899,25 +3905,37 @@ uint32_t wlanUpdateNetworkAddress(struct ADAPTER
 #if CFG_SHOW_MACADDR_SOURCE
 			DBGLOG(INIT, INFO, "Using embedded MAC address");
 #endif
+			kalSetNetworkAddressOrigin(MAC_ADDR_ORIGIN_EFUSE);
 			return WLAN_STATUS_SUCCESS;
 		}
+		if (kalGetFallbackNetworkAddress(rMacAddr)) {
 #if CFG_SHOW_MACADDR_SOURCE
-		DBGLOG(INIT, INFO,
-		       "Using dynamically generated MAC address");
+			DBGLOG(INIT, INFO,
+			       "Using host-supplied fallback MAC address");
 #endif
-		/* dynamic generate */
-		u4SysTime = (uint32_t) kalGetTimeTick();
+			kalSetNetworkAddressOrigin(MAC_ADDR_ORIGIN_FALLBACK);
+		} else {
+#if CFG_SHOW_MACADDR_SOURCE
+			DBGLOG(INIT, INFO,
+			       "Using dynamically generated MAC address");
+#endif
+			/* dynamic generate */
+			u4SysTime = (uint32_t) kalGetTimeTick();
 
-		rMacAddr[0] = 0x00;
-		rMacAddr[1] = 0x08;
-		rMacAddr[2] = 0x22;
+			rMacAddr[0] = 0x00;
+			rMacAddr[1] = 0x08;
+			rMacAddr[2] = 0x22;
 
-		kalMemCopy(&rMacAddr[3], &u4SysTime, 3);
-
+			kalMemCopy(&rMacAddr[3], &u4SysTime, 3);
+			kalSetNetworkAddressOrigin(MAC_ADDR_ORIGIN_GENERATED);
+		}
 	} else {
 #if CFG_SHOW_MACADDR_SOURCE
 		DBGLOG(INIT, INFO, "Using host-supplied MAC address");
 #endif
+		kalSetNetworkAddressOrigin(
+			prAdapter->prGlueInfo->fgIsMacAddrOverride ?
+			MAC_ADDR_ORIGIN_OVERRIDE : MAC_ADDR_ORIGIN_NVRAM);
 	}
 
 #if WLAN_INCLUDE_SYS

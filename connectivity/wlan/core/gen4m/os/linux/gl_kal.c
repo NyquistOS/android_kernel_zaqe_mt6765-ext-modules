@@ -6509,6 +6509,91 @@ u_int8_t kalIsCardRemoved(struct GLUE_INFO *prGlueInfo)
 	/* Linux MMC doesn't have removal notification yet */
 }
 
+/*
+ * Station MAC address used when neither the NVRAM record nor the eFuse
+ * holds one, instead of an address generated at every power-on. Set by
+ * userspace (a stable per-unit address) before Wi-Fi is first turned on;
+ * only valid unicast addresses are accepted.
+ */
+static uint8_t g_aucMacAddrFallback[PARAM_MAC_ADDR_LEN];
+static u_int8_t g_fgMacAddrFallbackValid;
+static DEFINE_SPINLOCK(g_rMacAddrFallbackLock);
+
+static int kalMacAddrFallbackSet(const char *val,
+				 const struct kernel_param *kp)
+{
+	uint8_t aucMacAddr[PARAM_MAC_ADDR_LEN];
+	unsigned long ulFlags;
+
+	if (!mac_pton(val, aucMacAddr) || !is_valid_ether_addr(aucMacAddr))
+		return -EINVAL;
+
+	spin_lock_irqsave(&g_rMacAddrFallbackLock, ulFlags);
+	COPY_MAC_ADDR(g_aucMacAddrFallback, aucMacAddr);
+	g_fgMacAddrFallbackValid = TRUE;
+	spin_unlock_irqrestore(&g_rMacAddrFallbackLock, ulFlags);
+	return 0;
+}
+
+static int kalMacAddrFallbackGet(char *buffer,
+				 const struct kernel_param *kp)
+{
+	uint8_t aucMacAddr[PARAM_MAC_ADDR_LEN];
+
+	if (!kalGetFallbackNetworkAddress(aucMacAddr))
+		return sysfs_emit(buffer, "\n");
+	return sysfs_emit(buffer, "%pM\n", aucMacAddr);
+}
+
+static const struct kernel_param_ops kalMacAddrFallbackOps = {
+	.set = kalMacAddrFallbackSet,
+	.get = kalMacAddrFallbackGet,
+};
+module_param_cb(mac_fallback, &kalMacAddrFallbackOps, NULL, 0600);
+MODULE_PARM_DESC(mac_fallback,
+	"Station MAC address to use when NVRAM and eFuse have none");
+
+static enum ENUM_MAC_ADDR_ORIGIN g_eMacAddrOrigin = MAC_ADDR_ORIGIN_NONE;
+
+static int kalMacAddrOriginGet(char *buffer, const struct kernel_param *kp)
+{
+	static const char * const apcOrigin[] = {
+		[MAC_ADDR_ORIGIN_NONE] = "none",
+		[MAC_ADDR_ORIGIN_NVRAM] = "nvram",
+		[MAC_ADDR_ORIGIN_OVERRIDE] = "override",
+		[MAC_ADDR_ORIGIN_EFUSE] = "efuse",
+		[MAC_ADDR_ORIGIN_FALLBACK] = "fallback",
+		[MAC_ADDR_ORIGIN_GENERATED] = "generated",
+	};
+
+	return sysfs_emit(buffer, "%s\n", apcOrigin[READ_ONCE(g_eMacAddrOrigin)]);
+}
+
+static const struct kernel_param_ops kalMacAddrOriginOps = {
+	.get = kalMacAddrOriginGet,
+};
+module_param_cb(mac_origin, &kalMacAddrOriginOps, NULL, 0444);
+MODULE_PARM_DESC(mac_origin, "Source of the station MAC address in use");
+
+u_int8_t kalGetFallbackNetworkAddress(uint8_t *prMacAddr)
+{
+	unsigned long ulFlags;
+	u_int8_t fgValid;
+
+	spin_lock_irqsave(&g_rMacAddrFallbackLock, ulFlags);
+	fgValid = g_fgMacAddrFallbackValid;
+	if (fgValid)
+		COPY_MAC_ADDR(prMacAddr, g_aucMacAddrFallback);
+	spin_unlock_irqrestore(&g_rMacAddrFallbackLock, ulFlags);
+
+	return fgValid;
+}
+
+void kalSetNetworkAddressOrigin(enum ENUM_MAC_ADDR_ORIGIN eOrigin)
+{
+	WRITE_ONCE(g_eMacAddrOrigin, eOrigin);
+}
+
 /*----------------------------------------------------------------------------*/
 /*!
  * \brief This routine is used to send command to firmware for overriding
